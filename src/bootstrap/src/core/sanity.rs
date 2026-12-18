@@ -343,12 +343,6 @@ than building it.
             }
         }
 
-        if (target.contains("-none-") || target.contains("nvptx"))
-            && sess.no_std(*target) == Some(false)
-        {
-            panic!("All the *-none-* and nvptx* targets are no-std targets")
-        }
-
         // skip check for cross-targets
         if skip_target_sanity && target != &sess.host_target {
             continue;

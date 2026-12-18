@@ -1191,11 +1191,6 @@ impl Session {
             .or_else(|| self.qtee_sdk_path.clone())
     }
 
-    /// Returns `true` if this is a no-std `target`, if defined
-    pub(crate) fn no_std(&self, target: TargetSelection) -> Option<bool> {
-        self.config.target_config.get(&target).map(|t| t.no_std)
-    }
-
     /// Returns `true` if the target will be tested using the `remote-test-client`
     /// and `remote-test-server` binaries.
     pub(crate) fn remote_tested(&self, target: TargetSelection) -> bool {

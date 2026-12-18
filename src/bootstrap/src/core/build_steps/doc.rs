@@ -659,8 +659,7 @@ impl CommandLineStep for Std {
 
     fn make_run(run: RunConfig<'_>) {
         let crates = run.make_run_crates(builder::Alias::Library);
-        let target_is_no_std = run.builder.no_std(run.target).unwrap_or(false);
-        if crates.is_empty() && target_is_no_std {
+        if crates.is_empty() {
             return;
         }
         run.builder.ensure(Std {

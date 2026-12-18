@@ -567,8 +567,8 @@ pub fn std_cargo(
         }
     }
 
-    let crates = if builder.config.dry_run() {
-        crates.to_vec()
+    let (crates, no_std) = if builder.config.dry_run() {
+        (crates.to_vec(), false)
     } else {
         // Calculate crates to be built
         let mut cmd = builder.rustc_cmd(cargo.compiler());
@@ -594,13 +594,12 @@ pub fn std_cargo(
         let std_crates = serde_json::from_str::<StdSupport<'_>>(&output).unwrap();
 
         let mut crates = crates.to_vec();
-        if !std_crates.is_std_supported() {
+        let is_std_supported = std_crates.is_std_supported();
+        if !is_std_supported {
             crates.retain(|c| c == "core" || c == "alloc");
         }
-        crates
+        (crates, !is_std_supported)
     };
-
-
 
     // Paths needed by `library/profiler_builtins/build.rs`.
     if let Some(path) = builder.config.profiler_path(target) {
@@ -669,16 +668,12 @@ pub fn std_cargo(
 
     let mut features = String::new();
 
-    if builder.no_std(target) == Some(true) {
+    if no_std {
         features += " compiler-builtins-mem";
         if !target.starts_with("bpf") {
             features.push_str(compiler_builtins_c_feature);
         }
 
-        // for no-std targets we only compile a few no_std crates
-        if crates.is_empty() {
-            cargo.args(["-p", "alloc"]);
-        }
         cargo
             .arg("--manifest-path")
             .arg(builder.src.join("library/alloc/Cargo.toml"))
