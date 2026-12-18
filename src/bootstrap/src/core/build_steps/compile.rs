@@ -567,7 +567,9 @@ pub fn std_cargo(
         }
     }
 
-    {
+    let crates = if builder.config.dry_run() {
+        crates.to_vec()
+    } else {
         // Calculate crates to be built
         let mut cmd = builder.rustc_cmd(cargo.compiler());
         cmd.arg("--target").arg(target.rustc_target_arg());
@@ -576,8 +578,6 @@ pub fn std_cargo(
         cmd.arg("--print=target-standard-library-support");
         let output = cmd.run_capture_stdout(builder).stdout();
 
-        println!("output: {:?}", output);
-
         #[allow(unused)]
         #[derive(Deserialize, Debug)]
         struct StdSupport<'a> {
@@ -585,9 +585,20 @@ pub fn std_cargo(
             default: Vec<Cow<'a, str>>,
         }
 
-        let std_crates = serde_json::from_str::<StdSupport<'_>>(&output);
-        println!("std_crates: {:?}", std_crates);
-    }
+        impl<'a> StdSupport<'a> {
+            pub fn is_std_supported(&self) -> bool {
+                self.supported.iter().any(|krate| krate == "std")
+            }
+        }
+
+        let std_crates = serde_json::from_str::<StdSupport<'_>>(&output).unwrap();
+
+        let mut crates = crates.to_vec();
+        if !std_crates.is_std_supported() {
+            crates.retain(|c| c == "core" || c == "alloc");
+        }
+        crates
+    };
 
 
 
@@ -652,8 +663,8 @@ pub fn std_cargo(
         CompilerBuiltins::BuildRustOnly => "",
     };
 
-    for krate in crates {
-        cargo.args(["-p", krate]);
+    for krate in &crates {
+        cargo.args(["-p", &krate]);
     }
 
     let mut features = String::new();
