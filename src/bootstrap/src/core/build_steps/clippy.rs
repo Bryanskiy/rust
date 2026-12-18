@@ -16,7 +16,7 @@
 use super::tool::{SourceType, prepare_tool_cargo};
 use crate::core::build_steps::check::{CompilerForCheck, prepare_compiler_for_check};
 use crate::core::build_steps::compile::{
-    ArtifactKeepMode, run_cargo, rustc_cargo, std_cargo, std_crates_for_make_run,
+    ArtifactKeepMode, run_cargo, rustc_cargo, std_cargo,
 };
 use crate::core::builder::{
     self, Alias, Builder, CommandLineStep, Kind, RunConfig, ShouldRun, StepMetadata,
@@ -184,7 +184,7 @@ impl CommandLineStep for Std {
     }
 
     fn make_run(run: RunConfig<'_>) {
-        let crates = std_crates_for_make_run(&run);
+        let crates = run.make_run_crates(builder::Alias::Library);
         let config = LintConfig::new(run.builder);
         run.builder.ensure(Std::new(run.builder, run.target, config, crates));
     }

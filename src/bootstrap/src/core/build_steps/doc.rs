@@ -658,7 +658,7 @@ impl CommandLineStep for Std {
     }
 
     fn make_run(run: RunConfig<'_>) {
-        let crates = compile::std_crates_for_make_run(&run);
+        let crates = run.make_run_crates(builder::Alias::Library);
         let target_is_no_std = run.builder.no_std(run.target).unwrap_or(false);
         if crates.is_empty() && target_is_no_std {
             return;
@@ -681,16 +681,6 @@ impl CommandLineStep for Std {
     /// dependencies. This is largely just a wrapper around `cargo doc`.
     fn run(self, builder: &Builder<'_>) -> Self::Output {
         let target = self.target;
-        let crates = if self.crates.is_empty() {
-            builder
-                .in_tree_crates("sysroot", Some(target))
-                .iter()
-                .map(|c| c.name.to_string())
-                .collect()
-        } else {
-            self.crates
-        };
-
         let out = match self.format {
             DocumentationFormat::Html => builder.doc_out(target),
             DocumentationFormat::Json => builder.json_doc_out(target),
@@ -747,7 +737,7 @@ impl CommandLineStep for Std {
             target,
             &target_dir,
             &extra_args,
-            &crates,
+            &self.crates,
         );
         match self.format {
             DocumentationFormat::Html => {}
@@ -760,7 +750,7 @@ impl CommandLineStep for Std {
         }
 
         let description =
-            format!("library{} in {} format", crate_description(&crates), self.format.as_str());
+            format!("library{} in {} format", crate_description(&self.crates), self.format.as_str());
 
         {
             let _guard =
@@ -777,7 +767,7 @@ impl CommandLineStep for Std {
                 let index = out.join("std").join("index.html");
                 builder.maybe_open_in_browser::<Self>(index);
             } else {
-                for requested_crate in crates {
+                for requested_crate in self.crates {
                     if STD_PUBLIC_CRATES.iter().any(|&k| k == requested_crate) {
                         let index = out.join(requested_crate).join("index.html");
                         builder.maybe_open_in_browser::<Self>(index);
