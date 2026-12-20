@@ -84,7 +84,6 @@ pub struct Target {
     pub qtee_libdir: Option<PathBuf>,
     pub qemu_rootfs: Option<PathBuf>,
     pub runner: Option<String>,
-    pub no_std: bool,
     pub codegen_backends: Option<Vec<CodegenBackendKind>>,
     pub optimized_compiler_builtins: Option<CompilerBuiltins>,
     pub allocator: Option<Allocator>,
@@ -93,9 +92,6 @@ pub struct Target {
 impl Target {
     pub fn from_triple(triple: &str) -> Self {
         let mut target: Self = Default::default();
-        if !build_helper::targets::target_supports_std(triple) {
-            target.no_std = true;
-        }
         if triple.contains("emscripten") {
             target.runner = Some("node".into());
         }

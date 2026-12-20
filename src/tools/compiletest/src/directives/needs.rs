@@ -1,4 +1,8 @@
 use std::collections::HashMap;
+use std::path::Path;
+use std::process::Command;
+use std::borrow::Cow;
+use serde::Deserialize;
 
 use crate::common::{Config, KNOWN_CRATE_TYPES, Sanitizer, query_rustc_output};
 use crate::directives::line::DirectivePayload;
@@ -78,6 +82,38 @@ pub(super) fn handle_needs(
     } else {
         IgnoreDecision::Error { message: format!("invalid needs directive: {name}") }
     }
+}
+
+#[allow(unused)]
+#[derive(Deserialize, Debug)]
+struct StdSupport<'a> {
+    supported: Vec<Cow<'a, str>>,
+    default: Vec<Cow<'a, str>>,
+}
+
+// impl<'a> StdSupport<'a> {
+//     pub fn is_std_supported(&self) -> bool {
+//         self.supported.iter().any(|krate| krate == "std")
+//     }
+// }
+
+
+fn query_target_supports_std<P: AsRef<Path>>(rustc: P, target_tuple: &str) -> bool {
+    let mut target_std_support_process = Command::new(rustc.as_ref());
+    target_std_support_process
+        .arg("--print=target-standard-library-support")
+        .arg("-Zunstable-options")
+        .arg(format!("--target={}", target_tuple))
+        .env("RUSTC_BOOTSTRAP", "1");
+
+    if let Ok(output) = target_std_support_process.output() {
+        if let Ok(std_support) =
+            serde_json::from_slice::<StdSupport<'_>>(&output.stdout)
+        {
+                return std_support.supported.iter().any(|krate| krate == "std");
+        }
+    }
+    false
 }
 
 struct Need {
@@ -328,7 +364,7 @@ pub(crate) fn prepare_needs_conditions(config: &Config) -> PreparedNeedsConditio
         },
         Need {
             name: "needs-target-std",
-            condition: build_helper::targets::target_supports_std(&config.target),
+            condition: query_target_supports_std(&config.rustc_path, &config.target),
             ignore_reason: "ignored if target does not support std",
         },
     ];

@@ -979,7 +979,7 @@ impl Config {
                     wasi_root: target_wasi_root,
                     qtee_libdir: target_qtee_libdir,
                     qemu_rootfs: target_qemu_rootfs,
-                    no_std: target_no_std,
+                    no_std: _target_no_std,
                     codegen_backends: target_codegen_backends,
                     runner: target_runner,
                     optimized_compiler_builtins: target_optimized_compiler_builtins,
@@ -1039,9 +1039,6 @@ impl Config {
                         panic!("failed to parse target.{triple}.llvm-libunwind")
                     })
                 });
-                if let Some(s) = target_no_std {
-                    target.no_std = s;
-                }
                 target.cc = target_cc.map(PathBuf::from);
                 target.cxx = target_cxx.map(PathBuf::from);
                 target.ar = target_ar.map(PathBuf::from);
