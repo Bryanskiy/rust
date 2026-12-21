@@ -123,7 +123,7 @@ impl CommandLineStep for Std {
     }
 
     fn make_run(run: RunConfig<'_>) {
-        let crates = std_crates_for_make_run(&run);
+        let crates = run.make_run_crates(builder::Alias::Library);
         let builder = run.builder;
 
         // Force compilation of the standard library from source if the `library` is modified. This allows
@@ -484,26 +484,6 @@ fn copy_self_contained_objects(
     }
 
     target_deps
-}
-
-/// Resolves standard library crates for [`Std::make_run`] for any build kind (like check, doc,
-/// build, clippy, etc.).
-pub fn std_crates_for_make_run(run: &RunConfig<'_>) -> Vec<String> {
-    let mut crates = run.make_run_crates(builder::Alias::Library);
-
-    // For no_std targets, we only want to check core and alloc
-    // Regardless of core/alloc being selected explicitly or via the "library" default alias,
-    // we only want to keep these two crates.
-    // The set of no_std crates should be kept in sync with what `Builder::std_cargo` does.
-    // Note: an alternative design would be to return an enum from this function (Default vs Subset)
-    // of crates. However, several steps currently pass `-p <package>` even if all crates are
-    // selected, because Cargo behaves differently in that case. To keep that behavior without
-    // making further changes, we pre-filter the no-std crates here.
-    let target_is_no_std = run.builder.no_std(run.target).unwrap_or(false);
-    if target_is_no_std {
-        crates.retain(|c| c == "core" || c == "alloc");
-    }
-    crates
 }
 
 /// Tries to find LLVM's `compiler-rt` source directory, for building `library/profiler_builtins`.
