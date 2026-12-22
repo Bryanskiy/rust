@@ -3,6 +3,7 @@
 //! Simple things like testing the various filesystem operations here and there,
 //! not a lot of interesting happenings here unfortunately.
 
+use std::borrow::Cow;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -631,4 +632,17 @@ pub(crate) fn exit_process(code: i32) -> ! {
 pub fn fail(s: &str) -> ! {
     eprintln!("\n\n{s}\n\n");
     exit_process(1);
+}
+
+#[allow(unused)]
+#[derive(serde_derive::Deserialize, Debug, Default)]
+pub struct StdSupport<'a> {
+    supported: Vec<Cow<'a, str>>,
+    default: Vec<Cow<'a, str>>,
+}
+
+impl<'a> StdSupport<'a> {
+    pub fn is_std_supported(&self) -> bool {
+        self.supported.iter().any(|krate| krate == "std")
+    }
 }

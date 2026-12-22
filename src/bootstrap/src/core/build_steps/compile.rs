@@ -40,6 +40,7 @@ use crate::utils::exec::command;
 use crate::utils::helpers::{
     self, exe, get_clang_cl_resource_dir, is_debug_info, is_dylib, symlink_dir, t, up_to_date,
 };
+use crate::utils::helpers::StdSupport;
 use crate::{debug, trace};
 
 /// Build a standard library for the given `target` using the given `build_compiler`.
@@ -517,7 +518,7 @@ pub fn std_cargo(
     builder: &Builder<'_>,
     target: TargetSelection,
     cargo: &mut Cargo,
-    crates: &[String],
+    requested_crates: &[String],
 ) {
     // rustc already ensures that it builds with the minimum deployment
     // target, so ideally we shouldn't need to do anything here.
@@ -628,22 +629,32 @@ pub fn std_cargo(
         CompilerBuiltins::BuildRustOnly => "",
     };
 
-    for krate in crates {
-        cargo.args(["-p", krate]);
+    let std_support = if !builder.config.dry_run() {
+        // Try to fetch std support from the target metadata.
+        let mut cmd = builder.rustc_cmd(cargo.compiler());
+        cmd.arg("--target").arg(target.rustc_target_arg());
+        cmd.arg("-Zunstable-options").env("RUSTC_BOOTSTRAP", "1");
+        cmd.arg("--print=target-standard-library-support");
+        let output = cmd.run_capture_stdout(builder).stdout();
+        serde_json::from_str::<StdSupport<'_>>(&output).unwrap_or_default()
+    } else {
+        StdSupport::default()
+    };
+
+    let crates = crates_for_std_cargo(builder, &std_support, requested_crates);
+
+    for krate in &crates {
+        cargo.args(["-p", &krate]);
     }
 
     let mut features = String::new();
 
-    if builder.no_std(target) == Some(true) {
+    if !std_support.is_std_supported() {
         features += " compiler-builtins-mem";
         if !target.starts_with("bpf") {
             features.push_str(compiler_builtins_c_feature);
         }
 
-        // for no-std targets we only compile a few no_std crates
-        if crates.is_empty() {
-            cargo.args(["-p", "alloc"]);
-        }
         cargo
             .arg("--manifest-path")
             .arg(builder.src.join("library/alloc/Cargo.toml"))
@@ -696,6 +707,31 @@ pub fn std_cargo(
     cargo.rustdocflag(&html_root);
 
     cargo.rustdocflag("-Zcrate-attr=warn(rust_2018_idioms)");
+}
+
+fn crates_for_std_cargo(builder: &Builder<'_>, _std_support: &StdSupport<'_>, _requested_crates: &[String]) -> Vec<String> {
+    // For no_std targets, we only want to check core and alloc
+    // Regardless of core/alloc being selected explicitly or via the "library" default alias,
+    // we only want to keep these two crates.
+    // The set of no_std crates should be kept in sync with what `Builder::std_cargo` does.
+    // Note: an alternative design would be to return an enum from this function (Default vs Subset)
+    // of crates. However, several steps currently pass `-p <package>` even if all crates are
+    // selected, because Cargo behaves differently in that case. To keep that behavior without
+    // making further changes, we pre-filter the no-std crates here.
+
+    // FIXME: +library default alias?
+    if builder.paths.is_empty() {
+        // warn it matches `std_support.default`: all elements of `std_support.default` contains
+        // in `requested_crates` and vise versa.
+    } else {
+        // warn it matches `std_support.supported`: subset of `requested_crates` is in `std_support.supported`
+
+        // there is no way to understand `requested` came actual library/alloc library/core
+    }
+
+    println!("builder.paths: {:?}",  builder.paths);
+
+    todo!()
 }
 
 /// Link all libstd rlibs/dylibs into a sysroot of `target_compiler`.
