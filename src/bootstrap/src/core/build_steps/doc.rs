@@ -661,7 +661,8 @@ impl CommandLineStep for Std {
         let crates = run.make_run_crates(builder::Alias::Library);
         let target_is_no_std = run.builder.no_std(run.target).unwrap_or(false);
         if crates.is_empty() && target_is_no_std {
-            return;
+            panic!();
+            // return;
         }
         run.builder.ensure(Std {
             build_compiler: run.builder.compiler_for_std(run.builder.top_stage),
@@ -681,15 +682,7 @@ impl CommandLineStep for Std {
     /// dependencies. This is largely just a wrapper around `cargo doc`.
     fn run(self, builder: &Builder<'_>) -> Self::Output {
         let target = self.target;
-        let crates = if self.crates.is_empty() {
-            builder
-                .in_tree_crates("sysroot", Some(target))
-                .iter()
-                .map(|c| c.name.to_string())
-                .collect()
-        } else {
-            self.crates
-        };
+        // TODO: new way for crates computing
 
         let out = match self.format {
             DocumentationFormat::Html => builder.doc_out(target),
@@ -740,6 +733,7 @@ impl CommandLineStep for Std {
         // as a function parameter.
         let out_dir = target_dir.join(target).join("doc");
 
+        let mut crates = self.crates.clone();
         let mut cargo = doc_std(
             builder,
             self.format,
@@ -747,7 +741,7 @@ impl CommandLineStep for Std {
             target,
             &target_dir,
             &extra_args,
-            &crates,
+            &mut crates,
         );
         match self.format {
             DocumentationFormat::Html => {}
@@ -833,7 +827,7 @@ fn doc_std(
     target: TargetSelection,
     target_dir: &Path,
     extra_args: &[&str],
-    requested_crates: &[String],
+    requested_crates: &mut Vec<String>,
 ) -> builder::Cargo {
     let mut cargo = builder::Cargo::new(
         builder,

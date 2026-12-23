@@ -110,7 +110,8 @@ impl CommandLineStep for Std {
             builder.kind,
         );
 
-        std_cargo(builder, target, &mut cargo, &self.crates);
+        let mut crates = self.crates.clone();
+        std_cargo(builder, target, &mut cargo, &mut crates);
         if matches!(builder.kind, Kind::Fix) {
             // By default, cargo tries to fix all targets. Tell it not to fix tests until we've added `test` to the sysroot.
             cargo.arg("--lib");
@@ -118,7 +119,7 @@ impl CommandLineStep for Std {
 
         let _guard = builder.msg(
             builder.kind,
-            format_args!("library artifacts{}", crate_description(&self.crates)),
+            format_args!("library artifacts{}", crate_description(&crates)),
             Mode::Std,
             build_compiler,
             target,
@@ -138,7 +139,7 @@ impl CommandLineStep for Std {
         drop(_guard);
 
         // don't check test dependencies if we haven't built libtest
-        if !self.crates.iter().any(|krate| krate == "test") {
+        if !crates.iter().any(|krate| krate == "test") {
             return check_stamp;
         }
 
@@ -157,7 +158,7 @@ impl CommandLineStep for Std {
             Kind::Check,
         );
 
-        std_cargo(builder, target, &mut cargo, &self.crates);
+        std_cargo(builder, target, &mut cargo, &mut crates);
 
         let stamp =
             build_stamp::libstd_stamp(builder, build_compiler, target).with_prefix("check-test");

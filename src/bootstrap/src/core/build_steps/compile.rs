@@ -273,7 +273,8 @@ impl CommandLineStep for Std {
                 target,
                 Kind::Build,
             );
-            std_cargo(builder, target, &mut cargo, &self.crates);
+            let mut crates = self.crates.clone();
+            std_cargo(builder, target, &mut cargo, &mut crates);
             cargo
         };
 
@@ -518,7 +519,7 @@ pub fn std_cargo(
     builder: &Builder<'_>,
     target: TargetSelection,
     cargo: &mut Cargo,
-    requested_crates: &[String],
+    crates: &mut Vec<String>,
 ) {
     // rustc already ensures that it builds with the minimum deployment
     // target, so ideally we shouldn't need to do anything here.
@@ -630,21 +631,27 @@ pub fn std_cargo(
     };
 
     let target_is_no_std = !if builder.config.dry_run() {
+        println!("std_cargo.dry_run: true");
         build_helper::targets::target_supports_std(&target.triple)
     } else {
+        println!("std_cargo.dry_run: false");
         // Try to fetch std support from the target metadata.
         let mut cmd = builder.rustc_cmd(cargo.compiler());
         cmd.arg("--target").arg(target.rustc_target_arg());
         cmd.arg("-Zunstable-options").env("RUSTC_BOOTSTRAP", "1");
         cmd.arg("--print=target-standard-library-support");
         let output = cmd.run_capture_stdout(builder).stdout();
+        println!("output: {:?}", output);
         let std_support = serde_json::from_str::<StdSupport<'_>>(&output).unwrap_or_default();
         std_support.is_std_supported()
     };
 
-    let crates = crates_for_std_cargo(target_is_no_std, requested_crates);
+    println!("std_cargo.target_is_no_std: {:?}", target_is_no_std);
+    println!("std_cargo.crates: {:?}", crates);
 
-    for krate in &crates {
+    crates_for_std_cargo(target_is_no_std, crates);
+
+    for krate in crates {
         cargo.args(["-p", &krate]);
     }
 
@@ -710,7 +717,7 @@ pub fn std_cargo(
     cargo.rustdocflag("-Zcrate-attr=warn(rust_2018_idioms)");
 }
 
-fn crates_for_std_cargo(target_is_no_std: bool, requested_crates: &[String]) -> Vec<String> {
+fn crates_for_std_cargo(target_is_no_std: bool, crates: &mut Vec<String>) {
     // For no_std targets, we only want to check core and alloc
     // Regardless of core/alloc being selected explicitly or via the "library" default alias,
     // we only want to keep these two crates.
@@ -726,11 +733,9 @@ fn crates_for_std_cargo(target_is_no_std: bool, requested_crates: &[String]) -> 
     //     panic!("All the *-none-* and nvptx* targets are no-std targets")
     // }
 
-    let mut crates = requested_crates.to_vec();
     if target_is_no_std {
         crates.retain(|c| c == "core" || c == "alloc");
     }
-    crates
 }
 
 /// Link all libstd rlibs/dylibs into a sysroot of `target_compiler`.

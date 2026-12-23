@@ -202,7 +202,8 @@ impl CommandLineStep for Std {
             Kind::Clippy,
         );
 
-        std_cargo(builder, target, &mut cargo, &self.crates);
+        let mut crates = self.crates.clone();
+        std_cargo(builder, target, &mut cargo, &mut crates);
 
         let _guard = builder.msg(
             Kind::Clippy,
