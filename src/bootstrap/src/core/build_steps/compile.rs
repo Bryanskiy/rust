@@ -629,19 +629,20 @@ pub fn std_cargo(
         CompilerBuiltins::BuildRustOnly => "",
     };
 
-    let std_support = if !builder.config.dry_run() {
+    let target_is_no_std = !if builder.config.dry_run() {
+        build_helper::targets::target_supports_std(&target.triple)
+    } else {
         // Try to fetch std support from the target metadata.
         let mut cmd = builder.rustc_cmd(cargo.compiler());
         cmd.arg("--target").arg(target.rustc_target_arg());
         cmd.arg("-Zunstable-options").env("RUSTC_BOOTSTRAP", "1");
         cmd.arg("--print=target-standard-library-support");
         let output = cmd.run_capture_stdout(builder).stdout();
-        serde_json::from_str::<StdSupport<'_>>(&output).unwrap_or_default()
-    } else {
-        StdSupport::default()
+        let std_support = serde_json::from_str::<StdSupport<'_>>(&output).unwrap_or_default();
+        std_support.is_std_supported()
     };
 
-    let crates = crates_for_std_cargo(builder, &std_support, requested_crates);
+    let crates = crates_for_std_cargo(target_is_no_std, requested_crates);
 
     for krate in &crates {
         cargo.args(["-p", &krate]);
@@ -649,7 +650,7 @@ pub fn std_cargo(
 
     let mut features = String::new();
 
-    if !std_support.is_std_supported() {
+    if target_is_no_std {
         features += " compiler-builtins-mem";
         if !target.starts_with("bpf") {
             features.push_str(compiler_builtins_c_feature);
@@ -709,7 +710,7 @@ pub fn std_cargo(
     cargo.rustdocflag("-Zcrate-attr=warn(rust_2018_idioms)");
 }
 
-fn crates_for_std_cargo(builder: &Builder<'_>, _std_support: &StdSupport<'_>, _requested_crates: &[String]) -> Vec<String> {
+fn crates_for_std_cargo(target_is_no_std: bool, requested_crates: &[String]) -> Vec<String> {
     // For no_std targets, we only want to check core and alloc
     // Regardless of core/alloc being selected explicitly or via the "library" default alias,
     // we only want to keep these two crates.
@@ -719,19 +720,17 @@ fn crates_for_std_cargo(builder: &Builder<'_>, _std_support: &StdSupport<'_>, _r
     // selected, because Cargo behaves differently in that case. To keep that behavior without
     // making further changes, we pre-filter the no-std crates here.
 
-    // FIXME: +library default alias?
-    if builder.paths.is_empty() {
-        // warn it matches `std_support.default`: all elements of `std_support.default` contains
-        // in `requested_crates` and vise versa.
-    } else {
-        // warn it matches `std_support.supported`: subset of `requested_crates` is in `std_support.supported`
+    // if (target.contains("-none-") || target.contains("nvptx"))
+    // && !target_is_no_std
+    // {
+    //     panic!("All the *-none-* and nvptx* targets are no-std targets")
+    // }
 
-        // there is no way to understand `requested` came actual library/alloc library/core
+    let mut crates = requested_crates.to_vec();
+    if target_is_no_std {
+        crates.retain(|c| c == "core" || c == "alloc");
     }
-
-    println!("builder.paths: {:?}",  builder.paths);
-
-    todo!()
+    crates
 }
 
 /// Link all libstd rlibs/dylibs into a sysroot of `target_compiler`.
